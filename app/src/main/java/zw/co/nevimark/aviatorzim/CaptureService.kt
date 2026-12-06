@@ -41,6 +41,7 @@ class CaptureService : Service() {
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val processing = AtomicBoolean(false)
     private var lastValue = ""
+    private var lastFrameAt = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
@@ -67,6 +68,9 @@ class CaptureService : Service() {
         reader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
         reader?.setOnImageAvailableListener({ source ->
             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+            val now = System.currentTimeMillis()
+            if (now - lastFrameAt < 900L) { image.close(); return@setOnImageAvailableListener }
+            lastFrameAt = now
             if (processing.compareAndSet(false, true)) processImage(image) else image.close()
         }, handler)
         projection?.registerCallback(object : MediaProjection.Callback() {
