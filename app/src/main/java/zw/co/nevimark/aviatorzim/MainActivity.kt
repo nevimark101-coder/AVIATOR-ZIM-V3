@@ -13,9 +13,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.Manifest
 import android.content.pm.PackageManager
+import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var report: TextView
     private lateinit var history: TextView
     private val requestCapture = 701
     private val prefs by lazy { getSharedPreferences("aviator", Context.MODE_PRIVATE) }
@@ -48,20 +50,33 @@ class MainActivity : Activity() {
         }
         val stop = Button(this).apply {
             text = "STOP MONITORING"
-            setOnClickListener { stopService(Intent(this@MainActivity, CaptureService::class.java)); status.text = "Monitoring stopped." }
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, CaptureService::class.java))
+                status.text = "Monitoring stopped."
+            }
         }
         val refresh = Button(this).apply {
-            text = "REFRESH HISTORY"
+            text = "REFRESH HISTORY & ANALYSIS"
             setOnClickListener { refreshHistory() }
         }
         val note = TextView(this).apply {
-            text = "This app only captures after you approve Android's screen-sharing prompt. It reads visible text locally on this phone. It cannot see protected/blank screens and cannot predict or guarantee the next crash."
+            text = "Statistics describe recorded past rounds only. They cannot predict or guarantee the next crash. OCR readings should be checked for mistakes."
             textSize = 13f
             setPadding(0, 18, 0, 18)
         }
-        history = TextView(this).apply { textSize = 15f }
-        root.addView(heading); root.addView(status); root.addView(start); root.addView(stop); root.addView(refresh); root.addView(note)
-        val scroll = ScrollView(this); scroll.addView(history); root.addView(scroll)
+        report = TextView(this).apply { textSize = 16f; setPadding(0, 8, 0, 18) }
+        history = TextView(this).apply { textSize = 14f }
+        root.addView(heading)
+        root.addView(status)
+        root.addView(start)
+        root.addView(stop)
+        root.addView(refresh)
+        root.addView(note)
+        root.addView(report)
+        root.addView(TextView(this).apply { text = "RECORDED MULTIPLIERS (NEWEST FIRST)"; textSize = 16f })
+        val scroll = ScrollView(this)
+        scroll.addView(history)
+        root.addView(scroll)
         setContentView(root)
         refreshHistory()
     }
@@ -80,10 +95,49 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); refreshHistory() }
+    override fun onResume() {
+        super.onResume()
+        refreshHistory()
+    }
 
     private fun refreshHistory() {
-        val values = prefs.getString("history", "") ?: ""
-        history.text = if (values.isBlank()) "No multipliers captured yet." else "Captured visible multipliers (newest first):\n\n$values"
+        val raw = prefs.getString("history", "") ?: ""
+        val values = raw.lines().filter { it.isNotBlank() }
+        val readings = values.mapNotNull { line ->
+            line.substringAfter("|", "").trim().removeSuffix("x").toDoubleOrNull()
+        }.filter { it >= 1.0 && it.isFinite() && it <= 10000.0 }
+
+        if (readings.isEmpty()) {
+            report.text = "ANALYSIS\nNo valid multipliers captured yet."
+            history.text = if (raw.isBlank()) "No multipliers captured yet." else raw
+            return
+        }
+
+        val sorted = readings.sorted()
+        val median = if (sorted.size % 2 == 0) {
+            (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
+        } else sorted[sorted.size / 2]
+        val low = readings.count { it < 2.0 }
+        val medium = readings.count { it >= 2.0 && it < 10.0 }
+        val high = readings.count { it >= 10.0 }
+        var currentStreak = 0
+        var longestStreak = 0
+        readings.forEach { value ->
+            if (value < 2.0) {
+                currentStreak++
+                if (currentStreak > longestStreak) longestStreak = currentStreak
+            } else currentStreak = 0
+        }
+        val average = readings.average()
+        report.text = String.format(
+            Locale.US,
+            "ANALYSIS (based on %d readable entries)\nAverage: %.2fx    Median: %.2fx\nBelow 2x: %d (%.1f%%)\n2x to below 10x: %d (%.1f%%)\n10x and above: %d (%.1f%%)\nLongest recorded below-2x run: %d",
+            readings.size, average, median,
+            low, low * 100.0 / readings.size,
+            medium, medium * 100.0 / readings.size,
+            high, high * 100.0 / readings.size,
+            longestStreak
+        )
+        history.text = raw
     }
 }
