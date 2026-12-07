@@ -119,8 +119,20 @@ class CaptureService : Service() {
         val prefs = getSharedPreferences("aviator", Context.MODE_PRIVATE)
         val old = prefs.getString("history", "") ?: ""
         val line = "${System.currentTimeMillis()}|$value"
-        val updated = (listOf(line) + old.lines().filter { it.isNotBlank() }).take(200).joinToString("\n")
+        val updated = (listOf(line) + old.lines().filter { it.isNotBlank() }).take(RoundEstimate.MAX_RECORDS).joinToString("\n")
         prefs.edit().putString("history", updated).apply()
+        updateLiveEstimate(updated)
+    }
+
+    private fun updateLiveEstimate(raw: String) {
+        val notification = NotificationCompat.Builder(this, CHANNEL)
+            .setContentTitle("AVIATOR ZIM V3 • LIVE HISTORY")
+            .setContentText(RoundEstimate.notificationText(raw))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(RoundEstimate.display(raw)))
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setOngoing(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
     private fun createChannel() {
