@@ -28,7 +28,6 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import android.util.DisplayMetrics
-import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
