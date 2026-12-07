@@ -7,6 +7,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -17,6 +20,13 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
@@ -42,6 +52,12 @@ class CaptureService : Service() {
     private val processing = AtomicBoolean(false)
     private var lastValue = ""
     private var lastFrameAt = 0L
+    private var floatingView: TextView? = null
+    private var floatingParams: WindowManager.LayoutParams? = null
+    private var dragStartX = 0
+    private var dragStartY = 0
+    private var touchStartX = 0f
+    private var touchStartY = 0f
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
@@ -78,6 +94,7 @@ class CaptureService : Service() {
         }, handler)
         virtualDisplay = projection?.createVirtualDisplay("AviatorZimCapture", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, handler)
+        showFloatingEstimate()
     }
 
     private fun processImage(image: Image) {
@@ -133,6 +150,78 @@ class CaptureService : Service() {
             .setOngoing(true)
             .build()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+        updateFloatingEstimate(raw)
+    }
+
+    private fun showFloatingEstimate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !Settings.canDrawOverlays(this) || floatingView != null) return
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val view = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(18, 14, 18, 14)
+            maxWidth = (resources.displayMetrics.widthPixels * 0.72f).toInt()
+            background = GradientDrawable().apply {
+                setColor(Color.argb(235, 18, 22, 30))
+                setStroke(2, Color.rgb(0, 190, 130))
+                cornerRadius = 18f
+            }
+            elevation = 12f
+            text = "AVIATOR ZIM • HISTORICAL\\nWaiting for clear rounds…\\nNot a prediction"
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 12
+            y = 170
+        }
+        view.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragStartX = params.x
+                    dragStartY = params.y
+                    touchStartX = event.rawX
+                    touchStartY = event.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = (dragStartX - (event.rawX - touchStartX).toInt()).coerceAtLeast(0)
+                    params.y = (dragStartY + (event.rawY - touchStartY).toInt()).coerceAtLeast(0)
+                    try { wm.updateViewLayout(view, params) } catch (_: Exception) { }
+                    true
+                }
+                else -> true
+            }
+        }
+        try {
+            wm.addView(view, params)
+            floatingView = view
+            floatingParams = params
+            updateFloatingEstimate(getSharedPreferences("aviator", Context.MODE_PRIVATE).getString("history", "") ?: "")
+        } catch (_: Exception) {
+            floatingView = null
+            floatingParams = null
+        }
+    }
+
+    private fun updateFloatingEstimate(raw: String) {
+        val view = floatingView ?: return
+        val update = {
+            view.text = "AVIATOR ZIM • HISTORICAL\\n${RoundEstimate.notificationText(raw)}\\nDrag to move • Not a prediction"
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) update() else Handler(Looper.getMainLooper()).post(update)
+    }
+
+    private fun removeFloatingEstimate() {
+        val view = floatingView ?: return
+        try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) } catch (_: Exception) { }
+        floatingView = null
+        floatingParams = null
     }
 
     private fun createChannel() {
@@ -151,6 +240,7 @@ class CaptureService : Service() {
             .build()
 
     override fun onDestroy() {
+        removeFloatingEstimate()
         virtualDisplay?.release()
         reader?.close()
         projection?.stop()
