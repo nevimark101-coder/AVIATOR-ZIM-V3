@@ -6,11 +6,11 @@ android {
     namespace = "zw.co.nevimark.aviatorzim"
     compileSdk = 35
     defaultConfig {
-        applicationId = "zw.co.nevimark.aviatorzim"
+        applicationId = "zw.co.nevimark.aviatorzim.analysis"
         minSdk = 26
         targetSdk = 35
         versionCode = 3
-        versionName = "3.0"
+        versionName = "3.0-analysis"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
