@@ -169,7 +169,7 @@ class MainActivity : Activity() {
             requestImport -> {
                 try {
                     val raw = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                    val lines = raw.lineSequence().filter { it.isNotBlank() }.take(200).toList()
+                    val lines = raw.lineSequence().filter { it.isNotBlank() }.take(RoundEstimate.MAX_RECORDS).toList()
                     if (lines.isEmpty() || lines.any { !it.contains("|") }) {
                         status.text = "That file doesn't look like an AVIATOR ZIM history export."
                     } else {
@@ -192,18 +192,7 @@ class MainActivity : Activity() {
     private fun refreshHistory() {
         val raw = prefs.getString("history", "") ?: ""
         val values = raw.lines().filter { it.isNotBlank() }
-        val parsed = values.mapNotNull { line ->
-            val token = line.substringAfter("|", "").trim().removeSuffix("x").removeSuffix("X")
-            if (token.contains('.') || token.contains(',')) {
-                token.replace(',', '.').toDoubleOrNull()?.takeIf { it >= 1.0 && it.isFinite() && it <= 10000.0 }
-            } else {
-                val digits = token.filter { it.isDigit() }
-                if (digits.length == 4 && digits.startsWith("0")) {
-                    (digits.substring(1, 2) + "." + digits.substring(2)).toDoubleOrNull()
-                        ?.takeIf { it >= 1.0 && it.isFinite() && it <= 10000.0 }
-                } else null
-            }
-        }
+        val parsed = RoundEstimate.parse(raw)
         val ambiguous = values.size - parsed.size
         if (parsed.isEmpty()) {
             report.text = "ANALYSIS\nNo unambiguous multipliers available yet.\nEntries needing verification: $ambiguous"
@@ -233,7 +222,7 @@ class MainActivity : Activity() {
             medium, medium * 100.0 / parsed.size,
             high, high * 100.0 / parsed.size,
             longestStreak, ambiguous
-        )
+        ) + RoundEstimate.display(raw)
         history.text = raw
     }
 }
