@@ -108,23 +108,24 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) {
-            if (requestCode == requestCapture) status.text = "Screen sharing was not approved."
-            return
-        }
-        when (requestCode) {
-            requestCapture -> {
-                val intent = Intent(this, CaptureService::class.java).apply {
+        if (requestCode == requestCapture) {
+            if (resultCode == RESULT_OK && data != null) {
+                val captureIntent = Intent(this, CaptureService::class.java).apply {
                     putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
                     putExtra(CaptureService.EXTRA_RESULT_DATA, data)
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(captureIntent) else startService(captureIntent)
                 status.text = "Monitoring active. Keep the game visible; tap STOP to end sharing."
-            }
+            } else status.text = "Screen sharing was not approved."
+            return
+        }
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        when (requestCode) {
             requestExport -> {
                 try {
                     val raw = prefs.getString("history", "") ?: ""
-                    contentResolver.openOutputStream(data.data!!)?.use { it.write(raw.toByteArray(Charsets.UTF_8)) }
+                    contentResolver.openOutputStream(uri)?.use { it.write(raw.toByteArray(Charsets.UTF_8)) }
                     status.text = "History exported. Your original recordings remain in this app."
                 } catch (e: Exception) {
                     status.text = "Export failed: ${e.message ?: "please try again"}"
@@ -132,7 +133,7 @@ class MainActivity : Activity() {
             }
             requestImport -> {
                 try {
-                    val raw = contentResolver.openInputStream(data.data!!)?.bufferedReader()?.use { it.readText() } ?: ""
+                    val raw = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                     val lines = raw.lineSequence().filter { it.isNotBlank() }.take(200).toList()
                     if (lines.isEmpty() || lines.any { !it.contains("|") }) {
                         status.text = "That file doesn't look like an AVIATOR ZIM history export."
