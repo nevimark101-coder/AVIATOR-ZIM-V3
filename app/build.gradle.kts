@@ -5,23 +5,12 @@ plugins {
 android {
     namespace = "zw.co.nevimark.aviatorzim"
     compileSdk = 35
-    flavorDimensions += "edition"
-    productFlavors {
-        create("recorder") {
-            dimension = "edition"
-            applicationId = "zw.co.nevimark.aviatorzim"
-            versionName = "3.1-recorder"
-        }
-        create("analysis") {
-            dimension = "edition"
-            applicationId = "zw.co.nevimark.aviatorzim.analysis"
-            versionName = "3.1-analysis"
-        }
-    }
     defaultConfig {
+        applicationId = "zw.co.nevimark.aviatorzim"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
+        versionCode = 5
+        versionName = "3.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
