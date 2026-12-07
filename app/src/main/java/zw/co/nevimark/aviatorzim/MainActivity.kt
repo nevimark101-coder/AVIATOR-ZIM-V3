@@ -20,6 +20,8 @@ class MainActivity : Activity() {
     private lateinit var report: TextView
     private lateinit var history: TextView
     private val requestCapture = 701
+    private val requestExport = 703
+    private val requestImport = 704
     private val prefs by lazy { getSharedPreferences("aviator", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,8 +61,29 @@ class MainActivity : Activity() {
             text = "REFRESH HISTORY & ANALYSIS"
             setOnClickListener { refreshHistory() }
         }
+        val export = Button(this).apply {
+            text = "EXPORT RECORDED HISTORY"
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TITLE, "aviator-zim-history.txt")
+                }
+                startActivityForResult(intent, requestExport)
+            }
+        }
+        val import = Button(this).apply {
+            text = "IMPORT HISTORY FILE"
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "text/plain"
+                }
+                startActivityForResult(intent, requestImport)
+            }
+        }
         val note = TextView(this).apply {
-            text = "Statistics describe recorded past rounds only. They cannot predict or guarantee the next crash. OCR readings without a decimal may be ambiguous and are excluded from the calculations."
+            text = "Statistics describe recorded past rounds only. They cannot predict or guarantee the next crash. OCR readings without a decimal may be ambiguous and are excluded from the calculations. Export this app's history before moving it to another installation."
             textSize = 13f
             setPadding(0, 18, 0, 18)
         }
@@ -71,6 +94,8 @@ class MainActivity : Activity() {
         root.addView(start)
         root.addView(stop)
         root.addView(refresh)
+        root.addView(export)
+        root.addView(import)
         root.addView(note)
         root.addView(report)
         root.addView(TextView(this).apply { text = "RECORDED MULTIPLIERS (NEWEST FIRST)"; textSize = 16f })
@@ -83,15 +108,43 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == requestCapture) {
-            if (resultCode == RESULT_OK && data != null) {
+        if (resultCode != RESULT_OK || data?.data == null) {
+            if (requestCode == requestCapture) status.text = "Screen sharing was not approved."
+            return
+        }
+        when (requestCode) {
+            requestCapture -> {
                 val intent = Intent(this, CaptureService::class.java).apply {
                     putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
                     putExtra(CaptureService.EXTRA_RESULT_DATA, data)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
                 status.text = "Monitoring active. Keep the game visible; tap STOP to end sharing."
-            } else status.text = "Screen sharing was not approved."
+            }
+            requestExport -> {
+                try {
+                    val raw = prefs.getString("history", "") ?: ""
+                    contentResolver.openOutputStream(data.data!!)?.use { it.write(raw.toByteArray(Charsets.UTF_8)) }
+                    status.text = "History exported. Your original recordings remain in this app."
+                } catch (e: Exception) {
+                    status.text = "Export failed: ${e.message ?: "please try again"}"
+                }
+            }
+            requestImport -> {
+                try {
+                    val raw = contentResolver.openInputStream(data.data!!)?.bufferedReader()?.use { it.readText() } ?: ""
+                    val lines = raw.lineSequence().filter { it.isNotBlank() }.take(200).toList()
+                    if (lines.isEmpty() || lines.any { !it.contains("|") }) {
+                        status.text = "That file doesn't look like an AVIATOR ZIM history export."
+                    } else {
+                        prefs.edit().putString("history", lines.joinToString("\n")).apply()
+                        status.text = "Imported ${lines.size} entries. Check the analysis below."
+                        refreshHistory()
+                    }
+                } catch (e: Exception) {
+                    status.text = "Import failed: ${e.message ?: "please try again"}"
+                }
+            }
         }
     }
 
@@ -109,11 +162,10 @@ class MainActivity : Activity() {
                 token.replace(',', '.').toDoubleOrNull()?.takeIf { it >= 1.0 && it.isFinite() && it <= 10000.0 }
             } else {
                 val digits = token.filter { it.isDigit() }
-                // A leading zero is not a valid displayed multiplier; OCR may have read 1.50 as 0150.
                 if (digits.length == 4 && digits.startsWith("0")) {
                     (digits.substring(1, 2) + "." + digits.substring(2)).toDoubleOrNull()
                         ?.takeIf { it >= 1.0 && it.isFinite() && it <= 10000.0 }
-                } else null // Whole-number OCR strings such as 100x are ambiguous: don't guess.
+                } else null
             }
         }
         val ambiguous = values.size - parsed.size
@@ -141,12 +193,12 @@ class MainActivity : Activity() {
         }
         report.text = String.format(
             Locale.US,
-            "ANALYSIS (based on %d clear entries)\nAverage: %.2fx    Median: %.2fx\nBelow 2x: %d (%.1f%%)\n2x to below 10x: %d (%.1f%%)\n10x and above: %d (%.1f%%)\nEntries needing verification: %d",
+            "ANALYSIS (based on %d clear entries)\nAverage: %.2fx    Median: %.2fx\nBelow 2x: %d (%.1f%%)\n2x to below 10x: %d (%.1f%%)\n10x and above: %d (%.1f%%)\nLongest recorded below-2x run: %d\nEntries needing verification: %d",
             parsed.size, parsed.average(), median,
             low, low * 100.0 / parsed.size,
             medium, medium * 100.0 / parsed.size,
             high, high * 100.0 / parsed.size,
-            ambiguous
+            longestStreak, ambiguous
         )
         history.text = raw
     }
