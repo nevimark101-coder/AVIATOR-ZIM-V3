@@ -7,6 +7,11 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,38 +36,47 @@ class MainActivity : Activity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 24)
+            setPadding(24, 24, 24, 24)
+            background = BitmapDrawable(resources, assets.open("nevimark_background.jpg").use { BitmapFactory.decodeStream(it) })
+        }
+        val brand = TextView(this).apply {
+            text = "👑  NM\nNEVIMARK"
+            textSize = 25f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 4, 0, 8)
         }
         val heading = TextView(this).apply {
             text = "AVIATOR ZIM V3"
-            textSize = 25f
+            textSize = 24f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
+            setPadding(0, 4, 0, 8)
         }
         status = TextView(this).apply {
             text = "Ready. Start monitoring to approve Android screen sharing."
             textSize = 15f
-            setPadding(0, 20, 0, 20)
+            setTextColor(Color.WHITE)
+            setPadding(0, 12, 0, 16)
         }
-        val start = Button(this).apply {
-            text = "START SCREEN MONITORING"
+        val start = makeButton("START SCREEN MONITORING", Color.rgb(0, 190, 90)).apply {
             setOnClickListener {
                 val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 startActivityForResult(manager.createScreenCaptureIntent(), requestCapture)
             }
         }
-        val stop = Button(this).apply {
-            text = "STOP MONITORING"
+        val stop = makeButton("STOP MONITORING", Color.rgb(230, 50, 50)).apply {
             setOnClickListener {
                 stopService(Intent(this@MainActivity, CaptureService::class.java))
                 status.text = "Monitoring stopped."
             }
         }
-        val refresh = Button(this).apply {
-            text = "REFRESH HISTORY & ANALYSIS"
+        val refresh = makeButton("REFRESH HISTORY & ANALYSIS", Color.rgb(0, 160, 230)).apply {
             setOnClickListener { refreshHistory() }
         }
-        val export = Button(this).apply {
-            text = "EXPORT RECORDED HISTORY"
+        val export = makeButton("EXPORT RECORDED HISTORY", Color.rgb(220, 40, 40)).apply {
             setOnClickListener {
                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -72,8 +86,7 @@ class MainActivity : Activity() {
                 startActivityForResult(intent, requestExport)
             }
         }
-        val import = Button(this).apply {
-            text = "IMPORT HISTORY FILE"
+        val import = makeButton("IMPORT HISTORY FILE", Color.rgb(0, 190, 90)).apply {
             setOnClickListener {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -83,12 +96,14 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Statistics describe recorded past rounds only. They cannot predict or guarantee the next crash. OCR readings without a decimal may be ambiguous and are excluded from the calculations. Export this app's history before moving it to another installation."
+            text = "Statistics describe recorded past rounds only. They cannot predict or guarantee the next crash. OCR readings without a decimal may be ambiguous and are excluded from calculations. Export this app's history before moving it to another installation."
             textSize = 13f
-            setPadding(0, 18, 0, 18)
+            setTextColor(Color.WHITE)
+            setPadding(0, 16, 0, 16)
         }
-        report = TextView(this).apply { textSize = 16f; setPadding(0, 8, 0, 18) }
-        history = TextView(this).apply { textSize = 14f }
+        report = TextView(this).apply { textSize = 16f; setTextColor(Color.WHITE); setPadding(0, 8, 0, 18) }
+        history = TextView(this).apply { textSize = 14f; setTextColor(Color.WHITE) }
+        root.addView(brand)
         root.addView(heading)
         root.addView(status)
         root.addView(start)
@@ -98,12 +113,32 @@ class MainActivity : Activity() {
         root.addView(import)
         root.addView(note)
         root.addView(report)
-        root.addView(TextView(this).apply { text = "RECORDED MULTIPLIERS (NEWEST FIRST)"; textSize = 16f })
+        root.addView(TextView(this).apply {
+            text = "RECORDED MULTIPLIERS (NEWEST FIRST)"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
         val scroll = ScrollView(this)
         scroll.addView(history)
         root.addView(scroll)
         setContentView(root)
         refreshHistory()
+    }
+
+    private fun makeButton(label: String, accent: Int): Button {
+        return Button(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                setColor(Color.argb(218, 8, 8, 8))
+                setStroke(3, accent)
+                cornerRadius = 18f
+            }
+            setPadding(12, 8, 12, 8)
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -170,13 +205,11 @@ class MainActivity : Activity() {
             }
         }
         val ambiguous = values.size - parsed.size
-
         if (parsed.isEmpty()) {
             report.text = "ANALYSIS\nNo unambiguous multipliers available yet.\nEntries needing verification: $ambiguous"
             history.text = if (raw.isBlank()) "No multipliers captured yet." else raw
             return
         }
-
         val sorted = parsed.sorted()
         val median = if (sorted.size % 2 == 0) {
             (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
