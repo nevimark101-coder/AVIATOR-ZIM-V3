@@ -60,7 +60,7 @@ class MainActivity : Activity() {
             setOnClickListener { refreshHistory() }
         }
         val note = TextView(this).apply {
-            text = "Statistics describe recorded past rounds only. They cannot predict or guarantee the next crash. OCR readings should be checked for mistakes."
+            text = "Statistics describe recorded past rounds only. They cannot predict or guarantee the next crash. OCR readings without a decimal may be ambiguous and are excluded from the calculations."
             textSize = 13f
             setPadding(0, 18, 0, 18)
         }
@@ -103,40 +103,50 @@ class MainActivity : Activity() {
     private fun refreshHistory() {
         val raw = prefs.getString("history", "") ?: ""
         val values = raw.lines().filter { it.isNotBlank() }
-        val readings = values.mapNotNull { line ->
-            line.substringAfter("|", "").trim().removeSuffix("x").toDoubleOrNull()
-        }.filter { it >= 1.0 && it.isFinite() && it <= 10000.0 }
+        val parsed = values.mapNotNull { line ->
+            val token = line.substringAfter("|", "").trim().removeSuffix("x").removeSuffix("X")
+            if (token.contains('.') || token.contains(',')) {
+                token.replace(',', '.').toDoubleOrNull()?.takeIf { it >= 1.0 && it.isFinite() && it <= 10000.0 }
+            } else {
+                val digits = token.filter { it.isDigit() }
+                // A leading zero is not a valid displayed multiplier; OCR may have read 1.50 as 0150.
+                if (digits.length == 4 && digits.startsWith("0")) {
+                    (digits.substring(1, 2) + "." + digits.substring(2)).toDoubleOrNull()
+                        ?.takeIf { it >= 1.0 && it.isFinite() && it <= 10000.0 }
+                } else null // Whole-number OCR strings such as 100x are ambiguous: don't guess.
+            }
+        }
+        val ambiguous = values.size - parsed.size
 
-        if (readings.isEmpty()) {
-            report.text = "ANALYSIS\nNo valid multipliers captured yet."
+        if (parsed.isEmpty()) {
+            report.text = "ANALYSIS\nNo unambiguous multipliers available yet.\nEntries needing verification: $ambiguous"
             history.text = if (raw.isBlank()) "No multipliers captured yet." else raw
             return
         }
 
-        val sorted = readings.sorted()
+        val sorted = parsed.sorted()
         val median = if (sorted.size % 2 == 0) {
             (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
         } else sorted[sorted.size / 2]
-        val low = readings.count { it < 2.0 }
-        val medium = readings.count { it >= 2.0 && it < 10.0 }
-        val high = readings.count { it >= 10.0 }
+        val low = parsed.count { it < 2.0 }
+        val medium = parsed.count { it >= 2.0 && it < 10.0 }
+        val high = parsed.count { it >= 10.0 }
         var currentStreak = 0
         var longestStreak = 0
-        readings.forEach { value ->
+        parsed.forEach { value ->
             if (value < 2.0) {
                 currentStreak++
                 if (currentStreak > longestStreak) longestStreak = currentStreak
             } else currentStreak = 0
         }
-        val average = readings.average()
         report.text = String.format(
             Locale.US,
-            "ANALYSIS (based on %d readable entries)\nAverage: %.2fx    Median: %.2fx\nBelow 2x: %d (%.1f%%)\n2x to below 10x: %d (%.1f%%)\n10x and above: %d (%.1f%%)\nLongest recorded below-2x run: %d",
-            readings.size, average, median,
-            low, low * 100.0 / readings.size,
-            medium, medium * 100.0 / readings.size,
-            high, high * 100.0 / readings.size,
-            longestStreak
+            "ANALYSIS (based on %d clear entries)\nAverage: %.2fx    Median: %.2fx\nBelow 2x: %d (%.1f%%)\n2x to below 10x: %d (%.1f%%)\n10x and above: %d (%.1f%%)\nEntries needing verification: %d",
+            parsed.size, parsed.average(), median,
+            low, low * 100.0 / parsed.size,
+            medium, medium * 100.0 / parsed.size,
+            high, high * 100.0 / parsed.size,
+            ambiguous
         )
         history.text = raw
     }
