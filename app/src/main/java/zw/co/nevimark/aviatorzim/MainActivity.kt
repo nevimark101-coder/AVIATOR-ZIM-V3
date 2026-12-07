@@ -6,6 +6,8 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.net.Uri
 import android.view.Gravity
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -67,6 +69,16 @@ class MainActivity : Activity() {
                 startActivityForResult(manager.createScreenCaptureIntent(), requestCapture)
             }
         }
+        val floating = makeButton("ENABLE FLOATING ESTIMATE", Color.rgb(150, 90, 230)).apply {
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
+                    status.text = "Allow display over other apps for AVIATOR ZIM V3, then return here and start monitoring."
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } else {
+                    status.text = "Floating estimate permission is ready. Start screen monitoring to show the panel."
+                }
+            }
+        }
         val stop = makeButton("STOP MONITORING", Color.rgb(230, 50, 50)).apply {
             setOnClickListener {
                 stopService(Intent(this@MainActivity, CaptureService::class.java))
@@ -107,6 +119,7 @@ class MainActivity : Activity() {
         root.addView(heading)
         root.addView(status)
         root.addView(start)
+        root.addView(floating)
         root.addView(stop)
         root.addView(refresh)
         root.addView(export)
@@ -187,6 +200,9 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshHistory()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            status.text = "Floating panel permission granted. Start monitoring to display it over Aviator."
+        }
     }
 
     private fun refreshHistory() {
