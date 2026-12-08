@@ -9,8 +9,8 @@ android {
         applicationId = "zw.co.nevimark.aviatorzim"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "3.7"
+        versionCode = 11
+        versionName = "3.8"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
