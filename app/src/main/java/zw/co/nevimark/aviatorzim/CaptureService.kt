@@ -13,6 +13,8 @@ import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -32,6 +34,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.LinkedHashSet
 
 class CaptureService : Service() {
     companion object {
@@ -58,6 +61,9 @@ class CaptureService : Service() {
     private var dragStartY = 0
     private var touchStartX = 0f
     private var touchStartY = 0f
+    private var toneGenerator: ToneGenerator? = null
+    private val recentStripFingerprints = LinkedHashSet<String>()
+    private var lastAlertAt = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
@@ -157,6 +163,19 @@ class CaptureService : Service() {
         }
         val shift = detectShift(previous, current)
         if (shift > 0) {
+            // A complete strip fingerprint prevents the same OCR strip being imported twice.
+            // The fingerprint includes surrounding rounds, so equal multipliers in different
+            // rounds remain valid and are never treated as duplicates just because they match.
+            val fingerprint = current.joinToString("|")
+            if (recentStripFingerprints.contains(fingerprint)) {
+                playAlert(duplicate = true)
+                lastStrip = current
+                return
+            }
+            recentStripFingerprints.add(fingerprint)
+            while (recentStripFingerprints.size > 40) {
+                recentStripFingerprints.iterator().run { next(); remove() }
+            }
             // Save oldest newly appeared result first so storage remains newest-first.
             current.take(shift).asReversed().forEach { saveValue(it) }
             lastStrip = current
@@ -190,12 +209,29 @@ class CaptureService : Service() {
     }
 
     private fun saveValue(value: String) {
+        val multiplier = value.dropLast(1).toDoubleOrNull()
+        if (multiplier != null && multiplier >= 5.0) playAlert(duplicate = false)
         val prefs = getSharedPreferences("aviator", Context.MODE_PRIVATE)
         val old = prefs.getString("history", "") ?: ""
         val line = System.currentTimeMillis().toString() + "|" + value
         val updated = (listOf(line) + old.lines().filter { it.isNotBlank() }).take(RoundEstimate.MAX_RECORDS).joinToString("\n")
         prefs.edit().putString("history", updated).apply()
         updateLiveEstimate(updated)
+    }
+
+    // Distinct alert tones: high multiplier and duplicate OCR-strip capture.
+    // Alerts are rate-limited so repeated frames cannot cause continuous noise.
+    private fun playAlert(duplicate: Boolean) {
+        val now = System.currentTimeMillis()
+        if (now - lastAlertAt < 2500L) return
+        lastAlertAt = now
+        try {
+            if (toneGenerator == null) toneGenerator = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
+            toneGenerator?.startTone(
+                if (duplicate) ToneGenerator.TONE_PROP_NACK else ToneGenerator.TONE_PROP_BEEP,
+                if (duplicate) 350 else 650
+            )
+        } catch (_: Exception) { }
     }
 
     private fun updateLiveEstimate(raw: String) {
@@ -300,6 +336,8 @@ class CaptureService : Service() {
         projection?.stop()
         worker?.quitSafely()
         recognizer.close()
+        toneGenerator?.release()
+        toneGenerator = null
         super.onDestroy()
     }
 
