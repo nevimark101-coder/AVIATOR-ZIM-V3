@@ -266,12 +266,8 @@ class CaptureService : Service() {
 
     private fun updateFloatingEstimate(raw: String, visibleResults: Int? = null) {
         val view = floatingView ?: return
-        val scanLine = if (visibleResults != null) {
-            "\\nScreen scan active • $visibleResults results visible"
-        } else ""
         val update = {
-            view.text = "AVIATOR ZIM • ESTIMATE ONLY\\n" +
-                RoundEstimate.notificationText(raw) + scanLine + "\\nHistorical reference only"
+            view.text = RoundEstimate.floatingEstimateText(raw)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) update() else Handler(Looper.getMainLooper()).post(update)
     }
