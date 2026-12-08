@@ -128,6 +128,10 @@ class CaptureService : Service() {
                         }
                         .toList()
                     if (tokens.size >= 4) acceptHistoryStrip(tokens)
+                    // Keep scan activity visible even when no new round shift is detected.
+                    val raw = getSharedPreferences("aviator", Context.MODE_PRIVATE)
+                        .getString("history", "") ?: ""
+                    updateFloatingEstimate(raw, tokens.size)
                 }
                 .addOnCompleteListener {
                     stripBitmap?.recycle()
@@ -260,10 +264,14 @@ class CaptureService : Service() {
         }
     }
 
-    private fun updateFloatingEstimate(raw: String) {
+    private fun updateFloatingEstimate(raw: String, visibleResults: Int? = null) {
         val view = floatingView ?: return
+        val scanLine = if (visibleResults != null) {
+            "\\nScreen scan active • $visibleResults results visible"
+        } else ""
         val update = {
-            view.text = "AVIATOR ZIM • ESTIMATE ONLY\n" + RoundEstimate.notificationText(raw) + "\nHistorical reference only"
+            view.text = "AVIATOR ZIM • ESTIMATE ONLY\\n" +
+                RoundEstimate.notificationText(raw) + scanLine + "\\nHistorical reference only"
         }
         if (Looper.myLooper() == Looper.getMainLooper()) update() else Handler(Looper.getMainLooper()).post(update)
     }
