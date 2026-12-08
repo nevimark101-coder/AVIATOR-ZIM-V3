@@ -60,4 +60,12 @@ object RoundEstimate {
         return String.format(Locale.US, "AVIATOR ZIM\\n~%.2fx\\nESTIMATE ONLY", median)
     }
 
+    fun referenceEstimate(raw: String): String {
+        val values = parse(raw).take(WINDOW)
+        if (values.size < 30) return "Collecting estimate…"
+        val sorted = values.sorted()
+        return String.format(Locale.US, "REFERENCE ESTIMATE  %.2fx\\nNot a next-round prediction",
+            percentile(sorted, 0.50))
+    }
+
 }
