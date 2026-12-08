@@ -131,7 +131,7 @@ class CaptureService : Service() {
                     // Keep scan activity visible even when no new round shift is detected.
                     val raw = getSharedPreferences("aviator", Context.MODE_PRIVATE)
                         .getString("history", "") ?: ""
-                    updateFloatingEstimate(raw, tokens.size)
+                    updateFloatingEstimate(raw)
                 }
                 .addOnCompleteListener {
                     stripBitmap?.recycle()
