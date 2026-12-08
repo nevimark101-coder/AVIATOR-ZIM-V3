@@ -4,10 +4,11 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/** Historical descriptive statistics only; not a forecast of an independent future result. */
+/** Descriptive statistics for completed historical rounds only; never a forecast. */
 object RoundEstimate {
     const val MAX_RECORDS = 5000
     private const val WINDOW = 200
+
     fun parse(raw: String): List<Double> = raw.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
         val token = line.substringAfter("|", "").trim().removeSuffix("x").removeSuffix("X")
         if (token.contains('.') || token.contains(',')) {
@@ -32,7 +33,7 @@ object RoundEstimate {
 
     fun display(raw: String): String {
         val values = parse(raw).take(WINDOW)
-        if (values.size < 30) return "\n\nNEXT-ROUND HISTORICAL REFERENCE\nCollecting baseline: ${values.size}/30 clear readings.\nPast rounds cannot reliably predict the next result."
+        if (values.size < 30) return "\n\nRECENT-ROUND SUMMARY\nCollecting baseline: " + values.size + "/30 clear readings.\nPast rounds cannot reliably predict the next result."
         val sorted = values.sorted()
         val median = percentile(sorted, 0.50)
         val q1 = percentile(sorted, 0.25)
@@ -40,15 +41,15 @@ object RoundEstimate {
         val above2 = values.count { it >= 2.0 } * 100.0 / values.size
         val above5 = values.count { it >= 5.0 } * 100.0 / values.size
         return String.format(Locale.US,
-            "\n\nNEXT-ROUND HISTORICAL REFERENCE (last %d clear rounds)\nMiddle value: %.2fx\nMiddle 50%% of past results: %.2fx–%.2fx\nPast rounds at 2x+: %.1f%% | at 5x+: %.1f%%\nNot a forecast: past rounds cannot reliably predict the next independent result.",
+            "\n\nRECENT-ROUND SUMMARY (last %d clear rounds)\nMedian: %.2fx\nMiddle 50%% of past results: %.2fx–%.2fx\nPast rounds at 2x+: %.1f%% | at 5x+: %.1f%%\nDescriptive history only; not a forecast.",
             values.size, median, q1, q3, above2, above5)
     }
 
     fun notificationText(raw: String): String {
         val values = parse(raw).take(WINDOW)
-        if (values.size < 30) return "Building historical baseline: ${values.size}/30 clear rounds"
+        if (values.size < 30) return "Building history: " + values.size + "/30 clear rounds"
         val sorted = values.sorted()
-        return String.format(Locale.US, "Past median %.2fx | middle half %.2f–%.2fx (not predictive)",
+        return String.format(Locale.US, "Recent median %.2fx | middle half %.2f–%.2fx (history only)",
             percentile(sorted, 0.50), percentile(sorted, 0.25), percentile(sorted, 0.75))
     }
 }
