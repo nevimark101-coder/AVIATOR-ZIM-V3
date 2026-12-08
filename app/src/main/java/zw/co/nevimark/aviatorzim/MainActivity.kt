@@ -163,7 +163,7 @@ class MainActivity : Activity() {
                     putExtra(CaptureService.EXTRA_RESULT_DATA, data)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(captureIntent) else startService(captureIntent)
-                status.text = "Monitoring active. Keep the game visible; tap STOP to end sharing."
+                status.text = "Monitoring active. Keep Aviator's recent-results strip visible; tap STOP to end sharing."
             } else status.text = "Screen sharing was not approved."
             return
         }
