@@ -24,7 +24,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import android.util.DisplayMetrics
@@ -40,6 +39,9 @@ class CaptureService : Service() {
         const val EXTRA_RESULT_DATA = "result_data"
         private const val CHANNEL = "aviator_capture"
         private const val NOTIFICATION_ID = 3003
+        // Aviator's recent-results strip sits near the top of the game screen.
+        private const val STRIP_TOP_FRACTION = 0.075
+        private const val STRIP_HEIGHT_FRACTION = 0.08
     }
 
     private var projection: MediaProjection? = null
@@ -49,10 +51,9 @@ class CaptureService : Service() {
     private var handler: Handler? = null
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val processing = AtomicBoolean(false)
-    private var lastValue = ""
     private var lastFrameAt = 0L
+    private var lastStrip: List<String>? = null
     private var floatingView: TextView? = null
-    private var floatingParams: WindowManager.LayoutParams? = null
     private var dragStartX = 0
     private var dragStartY = 0
     private var touchStartX = 0f
@@ -97,25 +98,77 @@ class CaptureService : Service() {
     }
 
     private fun processImage(image: Image) {
+        var fullBitmap: Bitmap? = null
+        var stripBitmap: Bitmap? = null
         try {
-            val bitmap = imageToBitmap(image)
-            if (bitmap == null) { image.close(); processing.set(false); return }
-            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            fullBitmap = imageToBitmap(image)
+            if (fullBitmap == null) {
+                image.close()
+                processing.set(false)
+                return
+            }
+            val top = (fullBitmap.height * STRIP_TOP_FRACTION).toInt().coerceIn(0, fullBitmap.height - 1)
+            val bandHeight = (fullBitmap.height * STRIP_HEIGHT_FRACTION).toInt().coerceAtLeast(1)
+                .coerceAtMost(fullBitmap.height - top)
+            stripBitmap = Bitmap.createBitmap(fullBitmap, 0, top, fullBitmap.width, bandHeight)
+            fullBitmap.recycle()
+            fullBitmap = null
+
+            recognizer.process(InputImage.fromBitmap(stripBitmap, 0))
                 .addOnSuccessListener { result ->
-                    val regex = Regex("""(?i)(\d{1,4}(?:[.,]\d{1,3})?)\s*[x×]""")
-                    val found = regex.findAll(result.text).map { it.groupValues[1].replace(',', '.') + "x" }.toList()
-                    found.lastOrNull()?.let { value ->
-                        if (value != lastValue) {
-                            lastValue = value
-                            saveValue(value)
+                    // Only decimal multipliers in the narrow recent-results strip are accepted.
+                    // This avoids reading bet amounts, player lists, buttons and unrelated screen text.
+                    val regex = Regex("""(?i)(\d{1,4}[.,]\d{1,3})\s*[x×]""")
+                    val tokens = regex.findAll(result.text)
+                        .map { it.groupValues[1].replace(',', '.') + "x" }
+                        .filter {
+                            val number = it.dropLast(1).toDoubleOrNull()
+                            number != null && number >= 1.0 && number <= 10000.0
                         }
-                    }
+                        .toList()
+                    if (tokens.size >= 4) acceptHistoryStrip(tokens)
                 }
-                .addOnCompleteListener { bitmap.recycle(); image.close(); processing.set(false) }
+                .addOnCompleteListener {
+                    stripBitmap?.recycle()
+                    image.close()
+                    processing.set(false)
+                }
         } catch (_: Exception) {
+            fullBitmap?.recycle()
+            stripBitmap?.recycle()
             image.close()
             processing.set(false)
         }
+    }
+
+    // The Aviator strip is newest-first. A new round shifts the old entries one place right.
+    // This detects a changed round list rather than saving the same visible text every OCR pass.
+    // Equal multipliers are preserved when the surrounding strip proves a new round occurred.
+    private fun acceptHistoryStrip(current: List<String>) {
+        val previous = lastStrip
+        if (previous == null) {
+            lastStrip = current
+            return // Establish a baseline; don't import old on-screen rounds as new captures.
+        }
+        val shift = detectShift(previous, current)
+        if (shift > 0) {
+            // Save oldest newly appeared result first so storage remains newest-first.
+            current.take(shift).asReversed().forEach { saveValue(it) }
+            lastStrip = current
+        }
+    }
+
+    private fun detectShift(previous: List<String>, current: List<String>): Int {
+        for (shift in 1..2) {
+            val overlap = minOf(previous.size, current.size - shift)
+            if (overlap < 3) continue
+            var matches = 0
+            for (index in 0 until overlap) {
+                if (previous[index] == current[index + shift]) matches++
+            }
+            if (matches >= minOf(4, overlap)) return shift
+        }
+        return 0
     }
 
     private fun imageToBitmap(image: Image): Bitmap? {
@@ -134,7 +187,7 @@ class CaptureService : Service() {
     private fun saveValue(value: String) {
         val prefs = getSharedPreferences("aviator", Context.MODE_PRIVATE)
         val old = prefs.getString("history", "") ?: ""
-        val line = "${System.currentTimeMillis()}|$value"
+        val line = System.currentTimeMillis().toString() + "|" + value
         val updated = (listOf(line) + old.lines().filter { it.isNotBlank() }).take(RoundEstimate.MAX_RECORDS).joinToString("\n")
         prefs.edit().putString("history", updated).apply()
         updateLiveEstimate(updated)
@@ -166,7 +219,7 @@ class CaptureService : Service() {
                 cornerRadius = 18f
             }
             elevation = 12f
-            text = "AVIATOR ZIM • HISTORICAL\\nWaiting for clear rounds…\\nNot a prediction"
+            text = "AVIATOR ZIM • RECENT HISTORY\nWaiting for a new completed round…\nNot a prediction"
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -200,18 +253,16 @@ class CaptureService : Service() {
         try {
             wm.addView(view, params)
             floatingView = view
-            floatingParams = params
             updateFloatingEstimate(getSharedPreferences("aviator", Context.MODE_PRIVATE).getString("history", "") ?: "")
         } catch (_: Exception) {
             floatingView = null
-            floatingParams = null
         }
     }
 
     private fun updateFloatingEstimate(raw: String) {
         val view = floatingView ?: return
         val update = {
-            view.text = "AVIATOR ZIM • HISTORICAL\\n${RoundEstimate.notificationText(raw)}\\nDrag to move • Not a prediction"
+            view.text = "AVIATOR ZIM • RECENT HISTORY\n" + RoundEstimate.notificationText(raw) + "\nDrag to move • Not a prediction"
         }
         if (Looper.myLooper() == Looper.getMainLooper()) update() else Handler(Looper.getMainLooper()).post(update)
     }
@@ -220,7 +271,6 @@ class CaptureService : Service() {
         val view = floatingView ?: return
         try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) } catch (_: Exception) { }
         floatingView = null
-        floatingParams = null
     }
 
     private fun createChannel() {
@@ -233,7 +283,7 @@ class CaptureService : Service() {
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle("AVIATOR ZIM V3")
-            .setContentText("Screen text recognition is active")
+            .setContentText("Reading Aviator's recent-results strip")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
