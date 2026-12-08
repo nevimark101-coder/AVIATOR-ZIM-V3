@@ -220,7 +220,7 @@ class CaptureService : Service() {
                 cornerRadius = 18f
             }
             elevation = 12f
-            text = "AVIATOR ZIM • RECENT HISTORY\nWaiting for a new completed round…\nNot a prediction"
+            text = "AVIATOR ZIM • ESTIMATE ONLY\nWaiting for enough completed rounds…"
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -263,7 +263,7 @@ class CaptureService : Service() {
     private fun updateFloatingEstimate(raw: String) {
         val view = floatingView ?: return
         val update = {
-            view.text = "AVIATOR ZIM • RECENT HISTORY\n" + RoundEstimate.notificationText(raw) + "\nDrag to move • Not a prediction"
+            view.text = "AVIATOR ZIM • ESTIMATE ONLY\n" + RoundEstimate.notificationText(raw) + "\nHistorical reference only"
         }
         if (Looper.myLooper() == Looper.getMainLooper()) update() else Handler(Looper.getMainLooper()).post(update)
     }
