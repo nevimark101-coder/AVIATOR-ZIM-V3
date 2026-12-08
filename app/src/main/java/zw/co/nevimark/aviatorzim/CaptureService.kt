@@ -264,7 +264,7 @@ class CaptureService : Service() {
         }
     }
 
-    private fun updateFloatingEstimate(raw: String, visibleResults: Int? = null) {
+    private fun updateFloatingEstimate(raw: String) {
         val view = floatingView ?: return
         val update = {
             view.text = RoundEstimate.floatingEstimateText(raw)
