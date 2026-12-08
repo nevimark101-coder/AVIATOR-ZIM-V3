@@ -49,7 +49,7 @@ object RoundEstimate {
         val values = parse(raw).take(WINDOW)
         if (values.size < 30) return "Building history: " + values.size + "/30 clear rounds"
         val sorted = values.sorted()
-        return String.format(Locale.US, "Recent median %.2fx | middle half %.2f–%.2fx (history only)",
+        return String.format(Locale.US, "Reference median %.2fx | historical range %.2f–%.2fx",
             percentile(sorted, 0.50), percentile(sorted, 0.25), percentile(sorted, 0.75))
     }
 }
