@@ -110,11 +110,12 @@ class CaptureService : Service() {
             val top = (fullBitmap.height * STRIP_TOP_FRACTION).toInt().coerceIn(0, fullBitmap.height - 1)
             val bandHeight = (fullBitmap.height * STRIP_HEIGHT_FRACTION).toInt().coerceAtLeast(1)
                 .coerceAtMost(fullBitmap.height - top)
-            stripBitmap = Bitmap.createBitmap(fullBitmap, 0, top, fullBitmap.width, bandHeight)
+            val ocrBitmap = Bitmap.createBitmap(fullBitmap, 0, top, fullBitmap.width, bandHeight)
+            stripBitmap = ocrBitmap
             fullBitmap.recycle()
             fullBitmap = null
 
-            recognizer.process(InputImage.fromBitmap(stripBitmap, 0))
+            recognizer.process(InputImage.fromBitmap(ocrBitmap, 0))
                 .addOnSuccessListener { result ->
                     // Only decimal multipliers in the narrow recent-results strip are accepted.
                     // This avoids reading bet amounts, player lists, buttons and unrelated screen text.
