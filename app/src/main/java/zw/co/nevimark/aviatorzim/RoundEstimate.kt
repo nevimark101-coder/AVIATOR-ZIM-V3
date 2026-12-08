@@ -52,4 +52,12 @@ object RoundEstimate {
         return String.format(Locale.US, "Reference median %.2fx | historical range %.2f–%.2fx",
             percentile(sorted, 0.50), percentile(sorted, 0.25), percentile(sorted, 0.75))
     }
+    fun floatingEstimateText(raw: String): String {
+        val values = parse(raw).take(WINDOW)
+        if (values.size < 30) return "AVIATOR ZIM\\nCollecting estimate data…"
+        val sorted = values.sorted()
+        val median = percentile(sorted, 0.50)
+        return String.format(Locale.US, "AVIATOR ZIM\\n~%.2fx\\nESTIMATE ONLY", median)
+    }
+
 }
