@@ -267,8 +267,7 @@ class CaptureService : Service() {
     private fun updateFloatingEstimate(raw: String, visibleResults: Int? = null) {
         val view = floatingView ?: return
         val update = {
-            view.text = "AVIATOR ZIM • ESTIMATE ONLY\\n" +
-                RoundEstimate.referenceEstimate(raw)
+            view.text = RoundEstimate.floatingEstimateText(raw)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) update() else Handler(Looper.getMainLooper()).post(update)
     }
