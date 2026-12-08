@@ -54,10 +54,10 @@ object RoundEstimate {
     }
     fun floatingEstimateText(raw: String): String {
         val values = parse(raw).take(WINDOW)
-        if (values.size < 30) return "AVIATOR ZIM\\nCollecting estimate data…"
+        if (values.size < 30) return "Collecting…"
         val sorted = values.sorted()
         val median = percentile(sorted, 0.50)
-        return String.format(Locale.US, "AVIATOR ZIM\\n~%.2fx\\nESTIMATE ONLY", median)
+        return String.format(Locale.US, "~%.2fx", median)
     }
 
     fun referenceEstimate(raw: String): String {
